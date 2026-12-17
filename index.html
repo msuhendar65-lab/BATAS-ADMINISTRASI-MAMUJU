@@ -1,0 +1,158 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Peta Administrasi Kabupaten Mamuju</title>
+
+    <!-- Library Leaflet -->
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f4f4;
+        }
+
+        header {
+            background: #174b70;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 25px;
+        }
+
+        #map {
+            height: 75vh;
+            width: 100%;
+        }
+
+        .info {
+            padding: 15px;
+            background: white;
+            text-align: center;
+        }
+
+        footer {
+            padding: 12px;
+            text-align: center;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>PETA ADMINISTRASI KABUPATEN MAMUJU</h1>
+    <p>Provinsi Sulawesi Barat</p>
+</header>
+
+<div class="info">
+    <h3>Peta Batas Wilayah Administrasi</h3>
+    <p>Kabupaten Mamuju, Sulawesi Barat, Indonesia</p>
+</div>
+
+<div id="map"></div>
+
+<footer>
+    Sumber peta dasar: OpenStreetMap |
+    Data batas administrasi: geoBoundaries
+</footer>
+
+<script>
+
+// Membuat peta
+const map = L.map('map').setView([-2.68, 118.89], 9);
+
+// Menambahkan basemap
+L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19
+    }
+).addTo(map);
+
+// Mengambil data administrasi Kabupaten Indonesia
+async function loadMamuju() {
+    try {
+        const api =
+        'https://www.geoboundaries.org/api/current/gbOpen/IDN/ADM2/';
+
+        const response = await fetch(api);
+
+        if (!response.ok) {
+            throw new Error('Gagal mengambil data batas administrasi');
+        }
+
+        const metadata = await response.json();
+
+        const dataUrl = Array.isArray(metadata)
+            ? metadata[0].gjDownloadURL
+            : metadata.gjDownloadURL;
+
+        if (!dataUrl) {
+            throw new Error('URL GeoJSON tidak ditemukan');
+        }
+
+        const geoResponse = await fetch(dataUrl);
+        const geojson = await geoResponse.json();
+
+        // Memilih Kabupaten Mamuju
+        const filtered = {
+            type: 'FeatureCollection',
+            features: geojson.features.filter(feature => {
+                const name = feature.properties.shapeName || '';
+                return name.toLowerCase() === 'mamuju';
+            })
+        };
+
+        if (filtered.features.length === 0) {
+            throw new Error('Kabupaten Mamuju tidak ditemukan');
+        }
+
+        // Menampilkan batas administrasi
+        const boundary = L.geoJSON(filtered, {
+            style: {
+                color: '#174b70',
+                weight: 3,
+                fillColor: '#55a6d1',
+                fillOpacity: 0.35
+            },
+            onEachFeature: function(feature, layer) {
+                layer.bindPopup(
+                    '<b>Kabupaten Mamuju</b><br>' +
+                    'Provinsi Sulawesi Barat'
+                );
+            }
+        }).addTo(map);
+
+        map.fitBounds(boundary.getBounds());
+
+    } catch (error) {
+        console.error(error);
+
+        alert(
+            'Data peta belum berhasil dimuat. ' +
+            'Periksa koneksi internet dan Console browser.'
+        );
+    }
+}
+
+loadMamuju();
+
+</script>
+
+</body>
+</html>
