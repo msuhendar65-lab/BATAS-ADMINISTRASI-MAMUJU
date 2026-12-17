@@ -1,158 +1,86 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Peta Administrasi Kabupaten Mamuju</title>
-
-    <!-- Library Leaflet -->
-    <link rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-    <style>
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f4f4f4;
-        }
-
-        header {
-            background: #174b70;
-            color: white;
-            padding: 20px;
-            text-align: center;
-        }
-
-        h1 {
-            margin: 0;
-            font-size: 25px;
-        }
-
-        #map {
-            height: 75vh;
-            width: 100%;
-        }
-
-        .info {
-            padding: 15px;
-            background: white;
-            text-align: center;
-        }
-
-        footer {
-            padding: 12px;
-            text-align: center;
-            font-size: 12px;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batas Administrasi Kabupaten Mamuju</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --kertas:#fff; --tinta:#14323a; --batas:#b5173a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { display:flex; flex-direction:column; font-family:system-ui,sans-serif; background:var(--kertas); color:var(--tinta); }
+  header { padding:12px 16px; border-bottom:4px solid var(--batas); }
+  h1 { margin:0; font-size:1.25rem; }
+  p { margin:4px 0 0; font-size:.9rem; }
+  #peta { flex:1; }
+  button { margin-top:8px; padding:6px 12px; border:0; border-radius:4px; background:var(--tinta); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+</style>
 </head>
-
 <body>
-
 <header>
-    <h1>PETA ADMINISTRASI KABUPATEN MAMUJU</h1>
-    <p>Provinsi Sulawesi Barat</p>
+  <h1>Batas Administrasi Kabupaten Mamuju</h1>
+  <p id="status" role="status">Memuat batas wilayah...</p>
+  <button id="unduh" disabled>Unduh GeoJSON</button>
 </header>
+<div id="peta"></div>
 
-<div class="info">
-    <h3>Peta Batas Wilayah Administrasi</h3>
-    <p>Kabupaten Mamuju, Sulawesi Barat, Indonesia</p>
-</div>
-
-<div id="map"></div>
-
-<footer>
-    Sumber peta dasar: OpenStreetMap |
-    Data batas administrasi: geoBoundaries
-</footer>
-
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
+  const peta = L.map('peta').setView([-2.6, 119.2], 8);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; kontributor OpenStreetMap'
+  }).addTo(peta);
+  L.control.scale({ imperial: false }).addTo(peta);
 
-// Membuat peta
-const map = L.map('map').setView([-2.68, 118.89], 9);
+  const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+    q: 'Mamuju, Sulawesi Barat',
+    format: 'jsonv2',
+    polygon_geojson: 1,
+    polygon_threshold: 0.001,
+    limit: 10
+  });
 
-// Menambahkan basemap
-L.tileLayer(
-    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
-    }
-).addTo(map);
+  const status = document.getElementById('status');
+  const tombol = document.getElementById('unduh');
 
-// Mengambil data administrasi Kabupaten Indonesia
-async function loadMamuju() {
-    try {
-        const api =
-        'https://www.geoboundaries.org/api/current/gbOpen/IDN/ADM2/';
+  fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error('server membalas ' + r.status);
+      return r.json();
+    })
+    .then(hasil => {
+      // place_rank 10 = tingkat kabupaten (bukan kecamatan Mamuju atau Mamuju Tengah)
+      const kab = hasil.find(h =>
+        h.place_rank === 10 &&
+        /^(Kabupaten )?Mamuju$/i.test(h.name) &&
+        h.geojson.type.includes('Polygon'));
+      if (!kab) throw new Error('batas kabupaten tidak ditemukan');
 
-        const response = await fetch(api);
+      const fitur = {
+        type: 'Feature',
+        properties: { nama: 'Kabupaten Mamuju', provinsi: 'Sulawesi Barat', sumber: 'OpenStreetMap' },
+        geometry: kab.geojson
+      };
+      const layer = L.geoJSON(fitur, {
+        style: { color: '#b5173a', weight: 3, fillOpacity: 0.12 }
+      }).bindPopup('<b>Kabupaten Mamuju</b><br>Sulawesi Barat').addTo(peta);
+      peta.fitBounds(layer.getBounds());
 
-        if (!response.ok) {
-            throw new Error('Gagal mengambil data batas administrasi');
-        }
-
-        const metadata = await response.json();
-
-        const dataUrl = Array.isArray(metadata)
-            ? metadata[0].gjDownloadURL
-            : metadata.gjDownloadURL;
-
-        if (!dataUrl) {
-            throw new Error('URL GeoJSON tidak ditemukan');
-        }
-
-        const geoResponse = await fetch(dataUrl);
-        const geojson = await geoResponse.json();
-
-        // Memilih Kabupaten Mamuju
-        const filtered = {
-            type: 'FeatureCollection',
-            features: geojson.features.filter(feature => {
-                const name = feature.properties.shapeName || '';
-                return name.toLowerCase() === 'mamuju';
-            })
-        };
-
-        if (filtered.features.length === 0) {
-            throw new Error('Kabupaten Mamuju tidak ditemukan');
-        }
-
-        // Menampilkan batas administrasi
-        const boundary = L.geoJSON(filtered, {
-            style: {
-                color: '#174b70',
-                weight: 3,
-                fillColor: '#55a6d1',
-                fillOpacity: 0.35
-            },
-            onEachFeature: function(feature, layer) {
-                layer.bindPopup(
-                    '<b>Kabupaten Mamuju</b><br>' +
-                    'Provinsi Sulawesi Barat'
-                );
-            }
-        }).addTo(map);
-
-        map.fitBounds(boundary.getBounds());
-
-    } catch (error) {
-        console.error(error);
-
-        alert(
-            'Data peta belum berhasil dimuat. ' +
-            'Periksa koneksi internet dan Console browser.'
-        );
-    }
-}
-
-loadMamuju();
-
+      status.textContent = 'Sumber batas: OpenStreetMap (bukan batas resmi).';
+      tombol.disabled = false;
+      tombol.onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(fitur)], { type: 'application/geo+json' }));
+        a.download = 'batas_kab_mamuju.geojson';
+        a.click();
+      };
+    })
+    .catch(err => {
+      status.textContent = 'Gagal memuat batas: ' + err.message + '. Coba muat ulang halaman.';
+    });
 </script>
-
 </body>
 </html>
