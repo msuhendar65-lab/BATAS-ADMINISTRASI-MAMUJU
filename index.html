@@ -31,3 +31,68 @@
   const peta = L.map('peta').setView([-2.6, 119.2], 8);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 18,
+    attribution: '&copy; kontributor OpenStreetMap'
+  }).addTo(peta);
+  L.control.scale({ imperial: false }).addTo(peta);
+
+  const url = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({
+    q: 'Mamuju, Sulawesi Barat',
+    format: 'jsonv2',
+    polygon_geojson: 1,
+    polygon_threshold: 0.001,
+    countrycodes: 'id',
+    'accept-language': 'id',
+    limit: 40
+  });
+
+  const status = document.getElementById('status');
+  const tombol = document.getElementById('unduh');
+
+  // perkiraan luas kotak wilayah, untuk memilih yang terbesar
+  const luas = h => {
+    const [s, u, b, t] = h.boundingbox.map(Number);
+    return (u - s) * (t - b);
+  };
+
+  fetch(url)
+    .then(r => {
+      if (!r.ok) throw new Error('server membalas ' + r.status);
+      return r.json();
+    })
+    .then(hasil => {
+      const calon = hasil.filter(h =>
+        h.category === 'boundary' &&
+        h.geojson.type.includes('Polygon') &&
+        /mamuju/i.test(h.name) &&
+        !/tengah|utara|central|north/i.test(h.name));
+      // kabupaten lebih luas daripada kecamatan Mamuju
+      const kab = calon.sort((a, b) => luas(b) - luas(a))[0];
+      if (!kab) {
+        throw new Error('tidak ketemu. Hasil: ' + (hasil.map(h => h.name + ' (' + h.type + ')').join(', ') || 'kosong'));
+      }
+
+      const fitur = {
+        type: 'Feature',
+        properties: { nama: 'Kabupaten Mamuju', provinsi: 'Sulawesi Barat', sumber: 'OpenStreetMap' },
+        geometry: kab.geojson
+      };
+      const layer = L.geoJSON(fitur, {
+        style: { color: '#b5173a', weight: 3, fillOpacity: 0.12 }
+      }).bindPopup('<b>Kabupaten Mamuju</b><br>Sulawesi Barat').addTo(peta);
+      peta.fitBounds(layer.getBounds());
+
+      status.textContent = 'Batas: ' + kab.display_name + ' (OpenStreetMap, bukan batas resmi).';
+      tombol.disabled = false;
+      tombol.onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(fitur)], { type: 'application/geo+json' }));
+        a.download = 'batas_kab_mamuju.geojson';
+        a.click();
+      };
+    })
+    .catch(err => {
+      status.textContent = 'Gagal memuat batas: ' + err.message;
+    });
+</script>
+</body>
+</html>
